@@ -6,8 +6,10 @@ Loops through every application profile and creates an SBOM and license risk JSO
 All files are created, and everything is packed in a timestamped .zip file.
 """
 
+import argparse
 import json, os, re, shutil, sys, time, threading, logging, csv
 from datetime import datetime
+from typing import Optional
 from zipfile import ZipFile, ZIP_DEFLATED
 from urllib.parse import quote
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -35,6 +37,13 @@ rows_lock = threading.Lock()
 
 def sanitize(txt: str) -> str:
     return re.sub(r'[^a-zA-Z0-9._-]', '_', txt)
+
+def get_app_guid(app_name):
+    url = f"https://api.veracode.com/appsec/v1/applications?name={quote(app_name)}"
+    apps = api_get(url).json().get("_embedded", {}).get("applications", [])
+    if not apps:
+        raise ValueError(f"Application with name '{app_name}' not found.")
+    return [apps[0]["guid"]]
 
 def api_get(url: str):
     delay = 1
@@ -167,7 +176,7 @@ def process_app(args):
         logging.exception(f"Unhandled error processing {guid}: {exc}")
         return f"{guid} – error (see log)"
 
-def main():
+def main(appname: Optional[str]):
     ts_full = datetime.now().strftime("%Y%m%d_%H%M%S")
     date_str = datetime.now().strftime("%Y%m%d")
     base = f"veracode_reports_{ts_full}"
@@ -183,6 +192,9 @@ def main():
     logging.getLogger("urllib3").setLevel(logging.WARNING)
 
     guids = list_guids()
+    if appname:
+        guids = get_app_guid(appname)
+        
     if not guids:
         print("No active application profiles found."); return
 
@@ -218,7 +230,16 @@ def main():
     logging.info(f"zip archive created → {base}.zip")
 
 if __name__ == "__main__":
-    try: main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("appname", type=str, help='Application Profile Name')
+    args = parser.parse_args()
+
+    appname: str = args.appname
+
+    try:
+      if not args.appname:
+        main(None)
+      main(appname)
     except KeyboardInterrupt:
         print("\n⨯ Interrupted – cleaning up …")
         shutil.rmtree(next((d for d in os.listdir() if d.startswith("veracode_reports_")), ""), ignore_errors=True)
