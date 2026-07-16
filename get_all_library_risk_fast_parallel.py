@@ -91,7 +91,7 @@ def fetch_sbom(guid: str):
 @lru_cache(maxsize=50_000)
 def libraries(ref: str):
     try:
-        norm = ref.rstrip(":")
+        norm = ref
         r = api_get(f"{BASE_URL}/srcclr/v3/libraries/{quote(norm, safe='')}")
         return r.json().get("licenses", [])
     except requests.HTTPError as e:
