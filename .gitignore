@@ -2,3 +2,4 @@ __pycache__
 veracode_reports_*/
 veracode_reports_*.zip
 logs/
+.DS_Store
