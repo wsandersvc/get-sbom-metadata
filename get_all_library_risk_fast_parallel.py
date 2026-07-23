@@ -61,11 +61,11 @@ def api_get(url: str):
         try:
             r = session.get(url, timeout=TIMEOUT)
         except requests.RequestException as exc:
-            logging.debug(f"Request error {exc} for {url}")
+            logging.debug(f"Request error {repr(exc)} for {repr(url)}")
             time.sleep(delay); delay *= BACKOFF_FACTOR; continue
         if r.status_code in (429, 502, 503, 504, 524):
             retry_after = int(r.headers.get("Retry-After", "1"))
-            logging.debug(f"{r.status_code} for {url} – retrying")
+            logging.debug(f"{repr(r.status_code)} for {repr(url)} – retrying")
             time.sleep(max(retry_after, delay)); delay *= BACKOFF_FACTOR; continue
         if "application/json" not in r.headers.get("Content-Type", ""):
             r.raise_for_status()
@@ -99,9 +99,9 @@ def fetch_sbom(guid: str):
             r = api_get(f"{BASE_URL}/srcclr/sbom/v1/targets/{guid}/cyclonedx?type=application")
     except requests.HTTPError as e:
         if e.response is not None and e.response.status_code == 404:
-            logging.debug(f"SBOM 404 for {guid}")
+            logging.debug(f"SBOM 404 for {repr(guid)}")
             return None
-        logging.debug(f"SBOM error for {guid}: {e}")
+        logging.debug(f"SBOM error for {repr(guid)}: {repr(e)}")
         raise
     return r.json()
 
@@ -114,9 +114,9 @@ def libraries(ref: str):
         return r.json().get("licenses", [])
     except requests.HTTPError as e:
         if e.response is not None and e.response.status_code in (400, 404):
-            logging.debug(f"Licenses 404/400 for {ref}")
+            logging.debug(f"Licenses 404/400 for {repr(ref)}")
             return []
-        logging.debug(f"Licenses error for {ref}: {e}")
+        logging.debug(f"Licenses error for {repr(ref)}: {repr(e)}")
         raise
 
 def current_ver(ref: str) -> str:
@@ -135,7 +135,7 @@ def process_app(args):
         name = app_name(app)
         sbom = fetch_sbom(guid)
         if sbom is None:
-            logging.info(f"{name} ({guid}) – no SBOM")
+            logging.info(f"{repr(name)} ({repr(guid)}) – no SBOM")
             return f"{name} ({guid}) – no SBOM"
         sbom_path = os.path.join(sbom_root, f"sbom_{name}_{date_str}.json")
         license_path = os.path.join(license_risk_root, f"license_risk_{name}_{date_str}.json")
@@ -150,7 +150,7 @@ def process_app(args):
             try:
                 lic = libraries(ref)
             except Exception as ex:
-                logging.debug(f"License fetch error for {ref}: {ex}")
+                logging.debug(f"License fetch error for {repr(ref)}: {repr(ex)}")
                 lic = []
 
             results.append({
@@ -183,10 +183,10 @@ def process_app(args):
         safe_license_path = validate_output_path(license_path, license_risk_root)
         with open(safe_license_path, "w") as f:
             json.dump(results, f, indent=2)
-        logging.info(f"{name} ({guid}) – done")
+        logging.info(f"{repr(name)} ({repr(guid)}) – done")
         return f"{name} ({guid}) – done"
     except Exception as exc:
-        logging.exception(f"Unhandled error processing {guid}: {exc}")
+        logging.exception(f"Unhandled error processing {repr(guid)}: {repr(exc)}")
         return f"{guid} – error (see log)"
 
 def main(appname: Optional[str]):
@@ -215,7 +215,7 @@ def main(appname: Optional[str]):
 
     tasks = [(g, date_str, sbom_root, license_risk_root) for g in guids]
     print(f"Processing {len(tasks)} apps with {MAX_WORKERS} workers …")
-    logging.info(f"Processing {len(tasks)} apps with {MAX_WORKERS} workers")
+    logging.info(f"Processing {repr(len(tasks))} apps with {repr(MAX_WORKERS)} workers")
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
         for fut in as_completed(pool.submit(process_app, t) for t in tasks):
@@ -245,7 +245,7 @@ def main(appname: Optional[str]):
                 z.write(os.path.join(root, f), os.path.relpath(os.path.join(root, f), base))
 
     print(f"✔ zip archive created → {base}.zip")
-    logging.info(f"zip archive created → {base}.zip")
+    logging.info(f"zip archive created → {repr(base)}.zip")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
