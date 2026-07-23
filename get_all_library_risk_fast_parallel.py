@@ -237,7 +237,9 @@ def main(appname: Optional[str]):
         ])
         writer.writerows(sorted(csv_rows, key=lambda r: r[0].lower()))
 
-    with ZipFile(f"{base}.zip", "w", ZIP_DEFLATED) as z:
+    zip_path = f"{base}.zip"
+    validate_output_path(base, ".")
+    with ZipFile(zip_path, "w", ZIP_DEFLATED) as z:
         for root, _, files in os.walk(base):
             for f in files:
                 z.write(os.path.join(root, f), os.path.relpath(os.path.join(root, f), base))
@@ -260,4 +262,4 @@ if __name__ == "__main__":
         print("\n⨯ Interrupted – cleaning up …")
         shutil.rmtree(next((d for d in os.listdir() if d.startswith("veracode_reports_")), ""), ignore_errors=True)
         sys.exit(1)
-        
+
