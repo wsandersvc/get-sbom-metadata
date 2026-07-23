@@ -224,7 +224,8 @@ def main(appname: Optional[str]):
             logging.info(msg)
 
     csv_path = os.path.join(base, f"veracode_components_{date_str}.csv")
-    with open(csv_path, "w", newline="", encoding="utf-8") as f:
+    safe_csv_path = validate_output_path(csv_path, base)
+    with open(safe_csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow([
             "App Profile Name",
@@ -259,3 +260,4 @@ if __name__ == "__main__":
         print("\n⨯ Interrupted – cleaning up …")
         shutil.rmtree(next((d for d in os.listdir() if d.startswith("veracode_reports_")), ""), ignore_errors=True)
         sys.exit(1)
+        
