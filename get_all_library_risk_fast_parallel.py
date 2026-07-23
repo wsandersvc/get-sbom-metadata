@@ -195,6 +195,8 @@ def main(appname: Optional[str]):
     base = f"veracode_reports_{ts_full}"
     sbom_root = os.path.join(base, "sboms")
     license_risk_root = os.path.join(base, "license_risk")
+    validate_output_path(sbom_root, base)
+    validate_output_path(license_risk_root, base)
     os.makedirs(sbom_root, exist_ok=True)
     os.makedirs(license_risk_root, exist_ok=True)
     os.makedirs("logs", exist_ok=True)
