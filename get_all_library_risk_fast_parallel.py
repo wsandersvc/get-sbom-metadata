@@ -249,7 +249,7 @@ def main(appname: Optional[str]):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("appname", type=str, help='Application Profile Name')
+    parser.add_argument("appname", type=str, help='Application Profile Name', nargs='?')
     args = parser.parse_args()
 
     appname: str = args.appname
