@@ -38,6 +38,15 @@ rows_lock = threading.Lock()
 def sanitize(txt: str) -> str:
     return re.sub(r'[^a-zA-Z0-9._-]', '_', txt)
 
+def validate_output_path(constructed_path: str, allowed_base: str) -> str:
+    abs_path = os.path.abspath(constructed_path)
+    abs_base = os.path.abspath(allowed_base)
+    if not abs_base.endswith(os.sep):
+        abs_base = abs_base + os.sep
+    if not abs_path.startswith(abs_base):
+        raise ValueError(f"Path traversal detected: {repr(constructed_path)} escapes {repr(allowed_base)}")
+    return abs_path
+
 def get_app_guid(app_name):
     url = f"https://api.veracode.com/appsec/v1/applications?name={quote(app_name)}"
     apps = api_get(url).json().get("_embedded", {}).get("applications", [])
