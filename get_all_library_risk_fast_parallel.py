@@ -139,7 +139,9 @@ def process_app(args):
             return f"{name} ({guid}) – no SBOM"
         sbom_path = os.path.join(sbom_root, f"sbom_{name}_{date_str}.json")
         license_path = os.path.join(license_risk_root, f"license_risk_{name}_{date_str}.json")
-        json.dump(sbom, open(sbom_path, "w"), indent=2)
+        safe_sbom_path = validate_output_path(sbom_path, sbom_root)
+        with open(safe_sbom_path, "w") as f:
+            json.dump(sbom, f, indent=2)
 
         results = []
         for comp in sbom.get("components", []):
@@ -178,7 +180,9 @@ def process_app(args):
                         ""
                     ])
 
-        json.dump(results, open(license_path, "w"), indent=2)
+        safe_license_path = validate_output_path(license_path, license_risk_root)
+        with open(safe_license_path, "w") as f:
+            json.dump(results, f, indent=2)
         logging.info(f"{name} ({guid}) – done")
         return f"{name} ({guid}) – done"
     except Exception as exc:
