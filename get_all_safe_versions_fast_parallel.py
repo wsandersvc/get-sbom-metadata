@@ -37,6 +37,15 @@ rows_lock = threading.Lock()
 def sanitize(txt: str) -> str:
     return re.sub(r'[^a-zA-Z0-9._-]', '_', txt)
 
+def validate_output_path(constructed_path: str, allowed_base: str) -> str:
+    abs_path = os.path.abspath(constructed_path)
+    abs_base = os.path.abspath(allowed_base)
+    if not abs_base.endswith(os.sep):
+        abs_base = abs_base + os.sep
+    if not abs_path.startswith(abs_base):
+        raise ValueError(f"Path traversal detected: {repr(constructed_path)} escapes {repr(allowed_base)}")
+    return abs_path
+
 def api_get(url: str):
     delay = 1
     r = None
@@ -44,11 +53,11 @@ def api_get(url: str):
         try:
             r = session.get(url, timeout=TIMEOUT)
         except requests.RequestException as exc:
-            logging.debug(f"Request error {exc} for {url}")
+            logging.debug(f"Request error {repr(exc)} for {repr(url)}")
             time.sleep(delay); delay *= BACKOFF_FACTOR; continue
         if r.status_code in (429, 502, 503, 504, 524):
             retry_after = int(r.headers.get("Retry-After", "1"))
-            logging.debug(f"{r.status_code} for {url} – retrying")
+            logging.debug(f"{repr(r.status_code)} for {repr(url)} – retrying")
             time.sleep(max(retry_after, delay)); delay *= BACKOFF_FACTOR; continue
         if "application/json" not in r.headers.get("Content-Type", ""):
             r.raise_for_status()
@@ -82,9 +91,9 @@ def fetch_sbom(guid: str):
             r = api_get(f"{BASE_URL}/srcclr/sbom/v1/targets/{guid}/cyclonedx?type=application")
     except requests.HTTPError as e:
         if e.response is not None and e.response.status_code == 404:
-            logging.debug(f"SBOM 404 for {guid}")
+            logging.debug(f"SBOM 404 for {repr(guid)}")
             return None
-        logging.debug(f"SBOM error for {guid}: {e}")
+        logging.debug(f"SBOM error for {repr(guid)}: {repr(e)}")
         raise
     return r.json()
 
@@ -96,9 +105,9 @@ def safe_versions(ref: str):
         return r.json().get("safe_versions", [])
     except requests.HTTPError as e:
         if e.response is not None and e.response.status_code in (400, 404):
-            logging.debug(f"Safe-version 404/400 for {ref}")
+            logging.debug(f"Safe-version 404/400 for {repr(ref)}")
             return []
-        logging.debug(f"Safe-version error for {ref}: {e}")
+        logging.debug(f"Safe-version error for {repr(ref)}: {repr(e)}")
         raise
 
 def vuln_refs(sbom: dict):
@@ -147,11 +156,13 @@ def process_app(args):
         name = app_name(app)
         sbom = fetch_sbom(guid)
         if sbom is None:
-            logging.info(f"{name} ({guid}) – no SBOM")
+            logging.info(f"{repr(name)} ({repr(guid)}) – no SBOM")
             return f"{name} ({guid}) – no SBOM"
         sbom_path = os.path.join(sbom_root, f"sbom_{name}_{date_str}.json")
         safe_path = os.path.join(safe_root, f"safe_versions_{name}_{date_str}.json")
-        json.dump(sbom, open(sbom_path, "w"), indent=2)
+        safe_sbom_path = validate_output_path(sbom_path, sbom_root)
+        with open(safe_sbom_path, "w") as f:
+            json.dump(sbom, f, indent=2)
 
         vrefs = vuln_refs(sbom)
         vuln_map = {}
@@ -172,7 +183,7 @@ def process_app(args):
                 svers = safe_versions(ref)
                 nver = next_safe(cur, svers)
             except Exception as ex:
-                logging.debug(f"Version handling error for {ref}: {ex}")
+                logging.debug(f"Version handling error for {repr(ref)}: {repr(ex)}")
                 svers, nver = [], ""
 
             all_sev = vuln_map.get(ref, [])
@@ -194,11 +205,13 @@ def process_app(args):
                     hi_sev
                 ])
 
-        json.dump(results, open(safe_path, "w"), indent=2)
-        logging.info(f"{name} ({guid}) – done")
+        safe_safe_path = validate_output_path(safe_path, safe_root)
+        with open(safe_safe_path, "w") as f:
+            json.dump(results, f, indent=2)
+        logging.info(f"{repr(name)} ({repr(guid)}) – done")
         return f"{name} ({guid}) – done"
     except Exception as exc:
-        logging.exception(f"Unhandled error processing {guid}: {exc}")
+        logging.exception(f"Unhandled error processing {repr(guid)}: {repr(exc)}")
         return f"{guid} – error (see log)"
 
 def main():
@@ -207,6 +220,8 @@ def main():
     base = f"veracode_reports_{ts_full}"
     sbom_root = os.path.join(base, "sboms")
     safe_root = os.path.join(base, "safe_versions")
+    validate_output_path(sbom_root, base)
+    validate_output_path(safe_root, base)
     os.makedirs(sbom_root, exist_ok=True)
     os.makedirs(safe_root, exist_ok=True)
     os.makedirs("logs", exist_ok=True)
@@ -222,7 +237,7 @@ def main():
 
     tasks = [(g, date_str, sbom_root, safe_root) for g in guids]
     print(f"Processing {len(tasks)} apps with {MAX_WORKERS} workers …")
-    logging.info(f"Processing {len(tasks)} apps with {MAX_WORKERS} workers")
+    logging.info(f"Processing {repr(len(tasks))} apps with {repr(MAX_WORKERS)} workers")
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
         for fut in as_completed(pool.submit(process_app, t) for t in tasks):
@@ -231,7 +246,8 @@ def main():
             logging.info(msg)
 
     csv_path = os.path.join(base, f"veracode_components_{date_str}.csv")
-    with open(csv_path, "w", newline="", encoding="utf-8") as f:
+    safe_csv_path = validate_output_path(csv_path, base)
+    with open(safe_csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow([
             "App Profile Name",
@@ -243,13 +259,15 @@ def main():
         ])
         writer.writerows(sorted(csv_rows, key=lambda r: r[0].lower()))
 
-    with ZipFile(f"{base}.zip", "w", ZIP_DEFLATED) as z:
+    zip_path = f"{base}.zip"
+    validate_output_path(base, ".")
+    with ZipFile(zip_path, "w", ZIP_DEFLATED) as z:
         for root, _, files in os.walk(base):
             for f in files:
                 z.write(os.path.join(root, f), os.path.relpath(os.path.join(root, f), base))
 
     print(f"✔ zip archive created → {base}.zip")
-    logging.info(f"zip archive created → {base}.zip")
+    logging.info(f"zip archive created → {repr(base)}.zip")
 
 if __name__ == "__main__":
     try: main()
