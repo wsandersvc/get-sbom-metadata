@@ -34,7 +34,6 @@ sbom_gate = threading.BoundedSemaphore(MAX_SBOM_FETCH)
 csv_rows = []
 rows_lock = threading.Lock()
 
-
 def sanitize(txt: str) -> str:
     return re.sub(r'[^a-zA-Z0-9._-]', '_', txt)
 
@@ -257,7 +256,8 @@ if __name__ == "__main__":
     try:
       if not args.appname:
         main(None)
-      main(appname)
+      else:
+        main(appname)
     except KeyboardInterrupt:
         print("\n⨯ Interrupted – cleaning up …")
         shutil.rmtree(next((d for d in os.listdir() if d.startswith("veracode_reports_")), ""), ignore_errors=True)
