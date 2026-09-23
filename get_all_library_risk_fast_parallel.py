@@ -236,6 +236,20 @@ def main(appname: Optional[str]):
         ])
         writer.writerows(sorted(csv_rows, key=lambda r: r[0].lower()))
 
+    summary_path = os.path.join(base, f"veracode_components_summary_{date_str}.csv")
+    safe_summary_path = validate_output_path(summary_path, base)
+    summary_data = {}
+    for row in csv_rows:
+        license_risk = row[5]
+        if license_risk and license_risk.strip():
+            app_name = row[0]
+            summary_data[app_name] = summary_data.get(app_name, 0) + 1
+
+    with open(safe_summary_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["App Profile Name", "Count"])
+        writer.writerows(sorted(summary_data.items(), key=lambda x: x[0].lower()))
+
     zip_path = f"{base}.zip"
     validate_output_path(base, ".")
     with ZipFile(zip_path, "w", ZIP_DEFLATED) as z:
